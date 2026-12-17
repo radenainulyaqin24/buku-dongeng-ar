@@ -119,7 +119,7 @@
     <a-assets>
       <video
         id="vidHal1"
-        src="./halaman1.mp4"
+        src="./assets/video/halaman1.mp4"
         preload="auto"
         loop
         playsinline
@@ -132,7 +132,6 @@
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
     <!-- Target Halaman 1 (targetIndex: 0) -->
-    <!-- Ubah width & height sesuai rasio gambar/video kamu -->
     <a-entity id="target0" mindar-image-target="targetIndex: 0">
       <a-video
         src="#vidHal1"
@@ -153,21 +152,14 @@
     const videoEl = document.querySelector('#vidHal1');
     const target0 = document.querySelector('#target0');
 
-    // Mulai kamera & buka izin audio saat tombol ditekan
+    // Mulai kamera saat tombol ditekan
     startBtn.addEventListener('click', async () => {
       overlay.style.display = 'none';
       controls.style.display = 'flex';
       statusEl.style.display = 'block';
 
-      // Pancing izin putar audio di browser HP (terutama Safari/iOS)
-      videoEl.muted = false;
-      videoEl.play().then(() => {
-        videoEl.pause();
-        videoEl.currentTime = 0;
-        videoEl.muted = true;
-      }).catch(() => {
-        videoEl.muted = true;
-      });
+      videoEl.muted = true;
+      videoEl.load();
 
       await sceneEl.systems['mindar-image-system'].start();
     });
@@ -184,9 +176,12 @@
       videoEl.pause();
     });
 
-    // Tombol Mute / Unmute manual
+    // Tombol Mute / Unmute manual setelah pengguna berinteraksi
     muteBtn.addEventListener('click', () => {
       videoEl.muted = !videoEl.muted;
+      if (!videoEl.muted) {
+        videoEl.play().catch(() => {});
+      }
       muteBtn.textContent = videoEl.muted ? 'Nyalakan Suara' : 'Matikan Suara';
     });
   </script>
