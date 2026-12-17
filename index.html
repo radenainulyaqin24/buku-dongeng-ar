@@ -63,16 +63,23 @@
       z-index: 20;
       display: none;
       gap: 10px;
+      flex-wrap: nowrap;
+      width: max-content;
     }
     .ctrl-btn {
       padding: 10px 18px;
       font-size: 14px;
+      font-weight: 500;
       border: 0;
       border-radius: 999px;
-      background: rgba(17, 24, 39, 0.8);
+      background: rgba(17, 24, 39, 0.85);
       color: #fff;
       cursor: pointer;
       backdrop-filter: blur(4px);
+    }
+    #recBtn.recording {
+      background: #dc2626;
+      color: #fff;
     }
 
     /* Indikator Status Singkat */
@@ -88,6 +95,7 @@
       background: rgba(17, 24, 39, 0.75);
       color: #fff;
       font-size: 13px;
+      white-space: nowrap;
     }
   </style>
 </head>
@@ -103,16 +111,17 @@
   <!-- Status Deteksi -->
   <div id="status">Arahkan kamera ke gambar buku...</div>
 
-  <!-- Tombol Kontrol Audio -->
+  <!-- Tombol Kontrol Audio & Rekam -->
   <div id="controls">
     <button id="muteBtn" class="ctrl-btn">Nyalakan Suara</button>
+    <button id="recBtn" class="ctrl-btn">Rekam Video</button>
   </div>
 
   <!-- Scene WebAR -->
   <a-scene
     mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiScanning: yes; filterMinCF: 0.001; filterBeta: 100;"
     color-space="sRGB"
-    renderer="colorManagement: true, physicallyCorrectLights"
+    renderer="colorManagement: true, physicallyCorrectLights, preserveDrawingBuffer: true"
     vr-mode-ui="enabled: false"
     device-orientation-permission-ui="enabled: false">
 
@@ -150,6 +159,7 @@
     const startBtn = document.querySelector('#startBtn');
     const controls = document.querySelector('#controls');
     const muteBtn = document.querySelector('#muteBtn');
+    const recBtn = document.querySelector('#recBtn');
     const statusEl = document.querySelector('#status');
     const videoEl = document.querySelector('#vidHal1');
     const vidPlane1 = document.querySelector('#vidPlane1');
@@ -157,6 +167,12 @@
 
     let isTargetFound = false;
     let isStarting = false;
+
+    // Variabel perekaman video gabungan (kamera + canvas AR)
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
+    let animFrameId = null;
 
     function fitVideoToTarget() {
       if (!videoEl.videoWidth || !videoEl.videoHeight) return;
@@ -215,12 +231,107 @@
       vidPlane1.setAttribute('visible', 'false');
     });
 
-    // Tombol Mute / Unmute manual: tidak memicu play jika target belum terdeteksi
+    // Tombol Mute / Unmute manual
     muteBtn.addEventListener('click', () => {
       videoEl.muted = !videoEl.muted;
       muteBtn.textContent = videoEl.muted ? 'Nyalakan Suara' : 'Matikan Suara';
       if (!videoEl.muted && isTargetFound) {
         videoEl.play().catch(() => {});
+      }
+    });
+
+    // Fungsi mulai & berhenti rekam layar AR (kamera + 3D)
+    function startRecording() {
+      const arCanvas = sceneEl.canvas;
+      // MindAR meletakkan elemen <video> kamera langsung di dalam body/container
+      const camVideo = Array.from(document.querySelectorAll('video')).find(v => v.id !== 'vidHal1');
+
+      if (!arCanvas) {
+        statusEl.textContent = 'Canvas AR belum siap.';
+        return;
+      }
+
+      const recordCanvas = document.createElement('canvas');
+      recordCanvas.width = window.innerWidth;
+      recordCanvas.height = window.innerHeight;
+      const ctx = recordCanvas.getContext('2d');
+
+      function drawFrame() {
+        if (!isRecording) return;
+        ctx.clearRect(0, 0, recordCanvas.width, recordCanvas.height);
+
+        // Gambar feed kamera dengan skala cover
+        if (camVideo && camVideo.readyState >= 2) {
+          const vw = camVideo.videoWidth;
+          const vh = camVideo.videoHeight;
+          const cw = recordCanvas.width;
+          const ch = recordCanvas.height;
+          const scale = Math.max(cw / vw, ch / vh);
+          const sw = vw * scale;
+          const sh = vh * scale;
+          const sx = (cw - sw) / 2;
+          const sy = (ch - sh) / 2;
+          ctx.drawImage(camVideo, sx, sy, sw, sh);
+        }
+
+        // Gambar layer video/3D A-Frame di atasnya
+        ctx.drawImage(arCanvas, 0, 0, recordCanvas.width, recordCanvas.height);
+        animFrameId = requestAnimationFrame(drawFrame);
+      }
+
+      const stream = recordCanvas.captureStream(30);
+      recordedChunks = [];
+
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+
+      try {
+        mediaRecorder = new MediaRecorder(stream, { mimeType });
+      } catch (e) {
+        mediaRecorder = new MediaRecorder(stream);
+      }
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `dongeng-ar-${Date.now()}.webm`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+        statusEl.textContent = 'Video selesai diunduh!';
+      };
+
+      isRecording = true;
+      mediaRecorder.start();
+      recBtn.textContent = 'Stop & Unduh';
+      recBtn.classList.add('recording');
+      statusEl.textContent = 'Merekam...';
+      drawFrame();
+    }
+
+    function stopRecording() {
+      isRecording = false;
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      recBtn.textContent = 'Rekam Video';
+      recBtn.classList.remove('recording');
+    }
+
+    recBtn.addEventListener('click', () => {
+      if (!isRecording) {
+        startRecording();
+      } else {
+        stopRecording();
       }
     });
   </script>
