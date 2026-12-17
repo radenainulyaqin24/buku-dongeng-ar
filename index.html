@@ -136,8 +136,8 @@
       <a-video
         id="vidPlane1"
         src="#vidHal1"
-        width="1.6"
-        height="0.9"
+        width="1"
+        height="0.5625"
         position="0 0 0.01"
         visible="false">
       </a-video>
@@ -157,6 +157,17 @@
 
     let isTargetFound = false;
 
+    function fitVideoToTarget() {
+      if (!videoEl.videoWidth || !videoEl.videoHeight) return;
+      const targetWidth = 1;
+      const aspectRatio = videoEl.videoHeight / videoEl.videoWidth;
+      const fittedHeight = Number((targetWidth * aspectRatio).toFixed(4));
+      vidPlane1.setAttribute('width', targetWidth);
+      vidPlane1.setAttribute('height', fittedHeight);
+    }
+
+    videoEl.addEventListener('loadedmetadata', fitVideoToTarget);
+
     // Mulai kamera saat tombol ditekan
     startBtn.addEventListener('click', async () => {
       overlay.style.display = 'none';
@@ -166,6 +177,7 @@
       videoEl.muted = true;
       videoEl.pause();
       videoEl.currentTime = 0;
+      fitVideoToTarget();
 
       try {
         await sceneEl.systems['mindar-image-system'].start();
@@ -177,6 +189,7 @@
     // Saat gambar halaman buku terdeteksi kamera
     target0.addEventListener('targetFound', () => {
       isTargetFound = true;
+      fitVideoToTarget();
       statusEl.textContent = 'Gambar terdeteksi!';
       vidPlane1.setAttribute('visible', 'true');
       videoEl.play().catch(() => {});
