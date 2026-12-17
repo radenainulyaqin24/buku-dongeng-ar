@@ -134,10 +134,12 @@
     <!-- Target Halaman 1 (targetIndex: 0) -->
     <a-entity id="target0" mindar-image-target="targetIndex: 0">
       <a-video
+        id="vidPlane1"
         src="#vidHal1"
         width="1.6"
         height="0.9"
-        position="0 0 0.01">
+        position="0 0 0.01"
+        visible="false">
       </a-video>
     </a-entity>
   </a-scene>
@@ -150,7 +152,10 @@
     const muteBtn = document.querySelector('#muteBtn');
     const statusEl = document.querySelector('#status');
     const videoEl = document.querySelector('#vidHal1');
+    const vidPlane1 = document.querySelector('#vidPlane1');
     const target0 = document.querySelector('#target0');
+
+    let isTargetFound = false;
 
     // Mulai kamera saat tombol ditekan
     startBtn.addEventListener('click', async () => {
@@ -159,30 +164,39 @@
       statusEl.style.display = 'block';
 
       videoEl.muted = true;
-      videoEl.load();
+      videoEl.pause();
+      videoEl.currentTime = 0;
 
-      await sceneEl.systems['mindar-image-system'].start();
+      try {
+        await sceneEl.systems['mindar-image-system'].start();
+      } catch (err) {
+        statusEl.textContent = 'Kamera tidak tersedia atau izin ditolak.';
+      }
     });
 
     // Saat gambar halaman buku terdeteksi kamera
     target0.addEventListener('targetFound', () => {
+      isTargetFound = true;
       statusEl.textContent = 'Gambar terdeteksi!';
+      vidPlane1.setAttribute('visible', 'true');
       videoEl.play().catch(() => {});
     });
 
     // Saat kamera menjauh dari gambar
     target0.addEventListener('targetLost', () => {
+      isTargetFound = false;
       statusEl.textContent = 'Arahkan kamera ke gambar buku...';
       videoEl.pause();
+      vidPlane1.setAttribute('visible', 'false');
     });
 
-    // Tombol Mute / Unmute manual setelah pengguna berinteraksi
+    // Tombol Mute / Unmute manual: tidak memicu play jika target belum terdeteksi
     muteBtn.addEventListener('click', () => {
       videoEl.muted = !videoEl.muted;
-      if (!videoEl.muted) {
+      muteBtn.textContent = videoEl.muted ? 'Nyalakan Suara' : 'Matikan Suara';
+      if (!videoEl.muted && isTargetFound) {
         videoEl.play().catch(() => {});
       }
-      muteBtn.textContent = videoEl.muted ? 'Nyalakan Suara' : 'Matikan Suara';
     });
   </script>
 </body>
