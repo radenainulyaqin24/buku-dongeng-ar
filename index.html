@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>WebAR Dongeng Anak</title>
+
+  <!-- A-Frame & MindAR.js Image Tracking -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #000;
+    }
+
+    /* Layar Awal Sebelum Kamera Menyala */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.92);
+      color: #fff;
+      text-align: center;
+      padding: 24px;
+    }
+    #overlay h1 {
+      font-size: 22px;
+      margin: 0 0 8px;
+    }
+    #overlay p {
+      font-size: 14px;
+      color: #cbd5e1;
+      max-width: 300px;
+      margin: 0 0 24px;
+      line-height: 1.5;
+    }
+    #startBtn {
+      padding: 14px 28px;
+      font-size: 16px;
+      font-weight: 600;
+      border: 0;
+      border-radius: 999px;
+      background: #f59e0b;
+      color: #111;
+      cursor: pointer;
+    }
+
+    /* Tombol Kontrol Bawah (Tampil Setelah Mulai) */
+    #controls {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: none;
+      gap: 10px;
+    }
+    .ctrl-btn {
+      padding: 10px 18px;
+      font-size: 14px;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(17, 24, 39, 0.8);
+      color: #fff;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+
+    /* Indikator Status Singkat */
+    #status {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: none;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(17, 24, 39, 0.75);
+      color: #fff;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Layar Awal -->
+  <div id="overlay">
+    <h1>Buku Dongeng Interaktif</h1>
+    <p>Arahkan kamera ke halaman ilustrasi buku untuk memunculkan animasi dan suara cerita.</p>
+    <button id="startBtn">Mulai Kamera &amp; Suara</button>
+  </div>
+
+  <!-- Status Deteksi -->
+  <div id="status">Arahkan kamera ke gambar buku...</div>
+
+  <!-- Tombol Kontrol Audio -->
+  <div id="controls">
+    <button id="muteBtn" class="ctrl-btn">Nyalakan Suara</button>
+  </div>
+
+  <!-- Scene WebAR -->
+  <a-scene
+    mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiScanning: yes; filterMinCF: 0.0001; filterBeta: 0.001;"
+    color-space="sRGB"
+    renderer="colorManagement: true, physicallyCorrectLights"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false">
+
+    <a-assets>
+      <video
+        id="vidHal1"
+        src="./halaman1.mp4"
+        preload="auto"
+        loop
+        playsinline
+        webkit-playsinline
+        muted
+        crossorigin="anonymous">
+      </video>
+    </a-assets>
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <!-- Target Halaman 1 (targetIndex: 0) -->
+    <!-- Ubah width & height sesuai rasio gambar/video kamu -->
+    <a-entity id="target0" mindar-image-target="targetIndex: 0">
+      <a-video
+        src="#vidHal1"
+        width="1.6"
+        height="0.9"
+        position="0 0 0.01">
+      </a-video>
+    </a-entity>
+  </a-scene>
+
+  <script>
+    const sceneEl = document.querySelector('a-scene');
+    const overlay = document.querySelector('#overlay');
+    const startBtn = document.querySelector('#startBtn');
+    const controls = document.querySelector('#controls');
+    const muteBtn = document.querySelector('#muteBtn');
+    const statusEl = document.querySelector('#status');
+    const videoEl = document.querySelector('#vidHal1');
+    const target0 = document.querySelector('#target0');
+
+    // Mulai kamera & buka izin audio saat tombol ditekan
+    startBtn.addEventListener('click', async () => {
+      overlay.style.display = 'none';
+      controls.style.display = 'flex';
+      statusEl.style.display = 'block';
+
+      // Pancing izin putar audio di browser HP (terutama Safari/iOS)
+      videoEl.muted = false;
+      videoEl.play().then(() => {
+        videoEl.pause();
+        videoEl.currentTime = 0;
+        videoEl.muted = true;
+      }).catch(() => {
+        videoEl.muted = true;
+      });
+
+      await sceneEl.systems['mindar-image-system'].start();
+    });
+
+    // Saat gambar halaman buku terdeteksi kamera
+    target0.addEventListener('targetFound', () => {
+      statusEl.textContent = 'Gambar terdeteksi!';
+      videoEl.play().catch(() => {});
+    });
+
+    // Saat kamera menjauh dari gambar
+    target0.addEventListener('targetLost', () => {
+      statusEl.textContent = 'Arahkan kamera ke gambar buku...';
+      videoEl.pause();
+    });
+
+    // Tombol Mute / Unmute manual
+    muteBtn.addEventListener('click', () => {
+      videoEl.muted = !videoEl.muted;
+      muteBtn.textContent = videoEl.muted ? 'Nyalakan Suara' : 'Matikan Suara';
+    });
+  </script>
+</body>
+</html>
