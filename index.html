@@ -168,11 +168,39 @@
     let isTargetFound = false;
     let isStarting = false;
 
-    // Variabel perekaman video gabungan (kamera + canvas AR)
+    // Variabel perekaman video gabungan (kamera + canvas AR + audio)
     let mediaRecorder = null;
     let recordedChunks = [];
     let isRecording = false;
     let animFrameId = null;
+
+    // Inisialisasi Web Audio sekali pakai agar tidak memicu error pemanggilan ganda
+    let audioCtx = null;
+    let mediaSourceNode = null;
+    let audioDestNode = null;
+
+    function ensureAudioRouting() {
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return null;
+
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        if (!mediaSourceNode) {
+          mediaSourceNode = audioCtx.createMediaElementSource(videoEl);
+          audioDestNode = audioCtx.createMediaStreamDestination();
+          mediaSourceNode.connect(audioCtx.destination);
+          mediaSourceNode.connect(audioDestNode);
+        }
+        return audioDestNode ? audioDestNode.stream : null;
+      } catch (e) {
+        return null;
+      }
+    }
 
     function fitVideoToTarget() {
       if (!videoEl.videoWidth || !videoEl.videoHeight) return;
@@ -220,6 +248,9 @@
       fitVideoToTarget();
       statusEl.textContent = 'Gambar terdeteksi!';
       vidPlane1.setAttribute('visible', 'true');
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
       videoEl.play().catch(() => {});
     });
 
@@ -235,15 +266,17 @@
     muteBtn.addEventListener('click', () => {
       videoEl.muted = !videoEl.muted;
       muteBtn.textContent = videoEl.muted ? 'Nyalakan Suara' : 'Matikan Suara';
-      if (!videoEl.muted && isTargetFound) {
-        videoEl.play().catch(() => {});
+      if (!videoEl.muted) {
+        ensureAudioRouting();
+        if (isTargetFound) {
+          videoEl.play().catch(() => {});
+        }
       }
     });
 
-    // Fungsi mulai & berhenti rekam layar AR (kamera + 3D)
+    // Fungsi mulai & berhenti rekam layar AR (kamera + 3D + audio video)
     function startRecording() {
       const arCanvas = sceneEl.canvas;
-      // MindAR meletakkan elemen <video> kamera langsung di dalam body/container
       const camVideo = Array.from(document.querySelectorAll('video')).find(v => v.id !== 'vidHal1');
 
       if (!arCanvas) {
@@ -280,16 +313,37 @@
       }
 
       const stream = recordCanvas.captureStream(30);
+
+      // Hubungkan & aktifkan suara video dongeng agar ikut terekam serta terdengar
+      const audioStream = ensureAudioRouting();
+      if (audioStream) {
+        videoEl.muted = false;
+        muteBtn.textContent = 'Matikan Suara';
+        if (isTargetFound) {
+          videoEl.play().catch(() => {});
+        }
+        audioStream.getAudioTracks().forEach((track) => {
+          try {
+            stream.addTrack(track);
+          } catch (e) {}
+        });
+      }
+
       recordedChunks = [];
 
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
+      const mimeType = (window.MediaRecorder && MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus'))
+        ? 'video/webm;codecs=vp9,opus'
+        : ((window.MediaRecorder && MediaRecorder.isTypeSupported('video/webm')) ? 'video/webm' : '');
 
       try {
-        mediaRecorder = new MediaRecorder(stream, { mimeType });
+        mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       } catch (e) {
-        mediaRecorder = new MediaRecorder(stream);
+        try {
+          mediaRecorder = new MediaRecorder(recordCanvas.captureStream(30));
+        } catch (err) {
+          statusEl.textContent = 'Perangkat tidak mendukung perekaman video.';
+          return;
+        }
       }
 
       mediaRecorder.ondataavailable = (e) => {
@@ -320,9 +374,11 @@
     function stopRecording() {
       isRecording = false;
       if (animFrameId) cancelAnimationFrame(animFrameId);
-      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-        mediaRecorder.stop();
-      }
+      try {
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        }
+      } catch (e) {}
       recBtn.textContent = 'Rekam Video';
       recBtn.classList.remove('recording');
     }
