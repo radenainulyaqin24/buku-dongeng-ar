@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>WebAR Dongeng Anak</title>
 
-  <!-- A-Frame & MindAR.js Image Tracking -->
   <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 
@@ -17,8 +16,6 @@
       font-family: system-ui, -apple-system, sans-serif;
       background: #000;
     }
-
-    /* Layar Awal Sebelum Kamera Menyala */
     #overlay {
       position: fixed;
       inset: 0;
@@ -53,8 +50,6 @@
       color: #111;
       cursor: pointer;
     }
-
-    /* Tombol Kontrol Bawah (Tampil Setelah Mulai) */
     #controls {
       position: fixed;
       bottom: 20px;
@@ -74,8 +69,6 @@
       cursor: pointer;
       backdrop-filter: blur(4px);
     }
-
-    /* Indikator Status Singkat */
     #status {
       position: fixed;
       top: 16px;
@@ -93,22 +86,18 @@
 </head>
 <body>
 
-  <!-- Layar Awal -->
   <div id="overlay">
     <h1>Buku Dongeng Interaktif</h1>
     <p>Arahkan kamera ke halaman ilustrasi buku untuk memunculkan animasi dan suara cerita.</p>
     <button id="startBtn">Mulai Kamera &amp; Suara</button>
   </div>
 
-  <!-- Status Deteksi -->
   <div id="status">Arahkan kamera ke gambar buku...</div>
 
-  <!-- Tombol Kontrol Audio -->
   <div id="controls">
     <button id="muteBtn" class="ctrl-btn">Nyalakan Suara</button>
   </div>
 
-  <!-- Scene WebAR -->
   <a-scene
     mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiScanning: yes; filterMinCF: 0.001; filterBeta: 100;"
     color-space="sRGB"
@@ -131,7 +120,6 @@
 
     <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
 
-    <!-- Target Halaman 1 (targetIndex: 0) -->
     <a-entity id="target0" mindar-image-target="targetIndex: 0">
       <a-video
         id="vidPlane1"
@@ -161,14 +149,12 @@
       if (!videoEl.videoWidth || !videoEl.videoHeight) return;
       const targetWidth = 1;
       const aspectRatio = videoEl.videoHeight / videoEl.videoWidth;
-      const fittedHeight = Number((targetWidth * aspectRatio).toFixed(4));
       vidPlane1.setAttribute('width', targetWidth);
-      vidPlane1.setAttribute('height', fittedHeight);
+      vidPlane1.setAttribute('height', Number((targetWidth * aspectRatio).toFixed(4)));
     }
 
     videoEl.addEventListener('loadedmetadata', fitVideoToTarget);
 
-    // Mulai kamera saat tombol ditekan
     startBtn.addEventListener('click', async () => {
       overlay.style.display = 'none';
       controls.style.display = 'flex';
@@ -179,14 +165,9 @@
       videoEl.currentTime = 0;
       fitVideoToTarget();
 
-      try {
-        await sceneEl.systems['mindar-image-system'].start();
-      } catch (err) {
-        statusEl.textContent = 'Kamera tidak tersedia atau izin ditolak.';
-      }
+      await sceneEl.systems['mindar-image-system'].start();
     });
 
-    // Saat gambar halaman buku terdeteksi kamera
     target0.addEventListener('targetFound', () => {
       isTargetFound = true;
       fitVideoToTarget();
@@ -195,7 +176,6 @@
       videoEl.play().catch(() => {});
     });
 
-    // Saat kamera menjauh dari gambar
     target0.addEventListener('targetLost', () => {
       isTargetFound = false;
       statusEl.textContent = 'Arahkan kamera ke gambar buku...';
@@ -203,7 +183,6 @@
       vidPlane1.setAttribute('visible', 'false');
     });
 
-    // Tombol Mute / Unmute manual: tidak memicu play jika target belum terdeteksi
     muteBtn.addEventListener('click', () => {
       videoEl.muted = !videoEl.muted;
       muteBtn.textContent = videoEl.muted ? 'Nyalakan Suara' : 'Matikan Suara';
